@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { q1, exec } from "@/lib/db";
 import { guard, json, err } from "@/lib/api";
 import { audit } from "@/lib/audit";
+import { bookingOutOfScope } from "@/lib/scope";
 
 export const runtime = "nodejs";
 
@@ -9,8 +10,10 @@ type Ctx = { params: Promise<{ id: string; docId: string }> };
 
 // GET — stream the stored file back (inline, so images/PDFs open in a tab).
 export async function GET(_req: NextRequest, { params }: Ctx) {
-  return guard("bookings.manage", async () => {
+  return guard("bookings.manage", async (user) => {
     const { id, docId } = await params;
+    const blocked = await bookingOutOfScope(user, id);
+    if (blocked) return blocked;
     const doc = await q1<any>(
       `SELECT file_name AS fileName, mime_type AS mimeType, data
          FROM booking_documents WHERE id = :docId AND booking_id = :id`,
@@ -35,6 +38,8 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
 export async function DELETE(_req: NextRequest, { params }: Ctx) {
   return guard("bookings.manage", async (user) => {
     const { id, docId } = await params;
+    const blocked = await bookingOutOfScope(user, id);
+    if (blocked) return blocked;
     const res = await exec(
       `DELETE FROM booking_documents WHERE id = :docId AND booking_id = :id`,
       { id, docId }

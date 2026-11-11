@@ -13,6 +13,7 @@ export default async function PanelLayout({ children }: { children: React.ReactN
         email: user.email,
         roleName: user.roleName,
         villaIds: user.villaIds,
+        scoped: user.scoped,
         permissions: user.permissions,
       }}
     >

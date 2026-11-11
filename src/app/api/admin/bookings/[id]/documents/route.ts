@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { q, q1, exec } from "@/lib/db";
 import { guard, json, err } from "@/lib/api";
 import { audit } from "@/lib/audit";
+import { bookingOutOfScope } from "@/lib/scope";
 import { MAX_DOC_BYTES, MAX_DOCS_PER_BOOKING, sniffDocType, safeFileName } from "@/lib/documents";
 
 export const runtime = "nodejs";
@@ -13,8 +14,10 @@ type Ctx = { params: Promise<{ id: string }> };
 
 // GET — metadata only; the file bytes are served by ./[docId].
 export async function GET(_req: NextRequest, { params }: Ctx) {
-  return guard("bookings.manage", async () => {
+  return guard("bookings.manage", async (user) => {
     const { id } = await params;
+    const blocked = await bookingOutOfScope(user, id);
+    if (blocked) return blocked;
     const documents = await q(
       `SELECT id, kind, file_name AS fileName, mime_type AS mimeType,
               size_bytes AS sizeBytes, created_at AS createdAt
@@ -29,6 +32,8 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
 export async function POST(req: NextRequest, { params }: Ctx) {
   return guard("bookings.manage", async (user) => {
     const { id } = await params;
+    const blocked = await bookingOutOfScope(user, id);
+    if (blocked) return blocked;
     const booking = await q1<any>(`SELECT id FROM bookings WHERE id = :id`, { id });
     if (!booking) return err("Booking not found", 404);
 

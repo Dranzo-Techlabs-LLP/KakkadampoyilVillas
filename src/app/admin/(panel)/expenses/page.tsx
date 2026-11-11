@@ -2,12 +2,13 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { Card, Btn, Modal, Field, inputCls, fmtMoney, fmtDate, api } from "@/components/admin/ui";
-import { useCan } from "@/components/admin/AdminShell";
+import { useCan, useAdmin } from "@/components/admin/AdminShell";
 import { Plus, Trash2, Pencil } from "lucide-react";
 
 const CATEGORIES = ["Maintenance","Staff","Utilities","Supplies","Food","Cleaning","Repairs","Marketing","Tax","B2B Commission","Other"];
 
 export default function ExpensesPage() {
+  const me = useAdmin();
   const canManage = useCan("expenses.manage");
   const [villas, setVillas] = useState<any[]>([]);
   const [bookings, setBookings] = useState<any[]>([]);
@@ -46,7 +47,7 @@ export default function ExpensesPage() {
         </div>
         <div className="flex items-center gap-2">
           <select value={fVilla} onChange={(e) => setFVilla(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">
-            <option value="">All villas</option>
+            <option value="">{me?.scoped ? "All my villas" : "All villas"}</option>
             {villas.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
           </select>
           {canManage && <Btn onClick={() => setShow(true)}><Plus className="h-4 w-4" /> Add expense</Btn>}

@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { q, q1, exec } from "@/lib/db";
 import { guard, json, err, bookingRef } from "@/lib/api";
 import { audit } from "@/lib/audit";
+import { villaClause, canAccessVilla, villaForbidden } from "@/lib/scope";
 
 export const runtime = "nodejs";
 
@@ -10,21 +11,9 @@ export async function GET(req: NextRequest) {
   return guard("bookings.view", async (user) => {
     const sp = req.nextUrl.searchParams;
     const where: string[] = ["1=1"];
-    const p: any = {};
-    // Owner scoping: hard-limit to their villas. A query-param villa inside
-    // that set narrows to that one; outside → the whole owner set (no leak).
-    const requestedVilla = sp.get("villa") ? Number(sp.get("villa")) : null;
-    if (user.villaIds && user.villaIds.length) {
-      const set = (requestedVilla && user.villaIds.includes(requestedVilla))
-        ? [requestedVilla]
-        : user.villaIds;
-      const placeholders = set.map((_, i) => `:vs${i}`).join(",");
-      set.forEach((id, i) => { p[`vs${i}`] = id; });
-      where.push(`b.villa_id IN (${placeholders})`);
-    } else if (requestedVilla) {
-      where.push("b.villa_id = :villa");
-      p.villa = requestedVilla;
-    }
+    const scope = villaClause(user, "b.villa_id", sp.get("villa"));
+    const p: any = { ...scope.params };
+    if (scope.sql) where.push(scope.sql);
     if (sp.get("status")) { where.push("b.status = :status"); p.status = sp.get("status"); }
     if (sp.get("from")) { where.push("b.check_out >= :from"); p.from = sp.get("from"); }
     if (sp.get("to")) { where.push("b.check_in <= :to"); p.to = sp.get("to"); }
@@ -56,6 +45,9 @@ export async function POST(req: NextRequest) {
   return guard("bookings.manage", async (user) => {
     const b = await req.json().catch(() => null);
     if (!b) return err("Invalid body");
+    // Checked before anything else so a refused request can never reach
+    // bookingRef() and burn a KV number.
+    if (b.villaId && !canAccessVilla(user, b.villaId)) return villaForbidden();
     const required = ["villaId", "guestName", "checkIn", "checkOut"];
     for (const k of required) if (!b[k]) return err(`${k} required`);
     if (b.checkOut <= b.checkIn) return err("Check-out must be after check-in");

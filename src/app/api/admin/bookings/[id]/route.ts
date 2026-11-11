@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { q, q1, exec } from "@/lib/db";
 import { guard, json, err } from "@/lib/api";
 import { audit } from "@/lib/audit";
+import { bookingOutOfScope, canAccessVilla, villaForbidden } from "@/lib/scope";
 
 export const runtime = "nodejs";
 
@@ -19,11 +20,8 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
         WHERE b.id = :id`,
       { id }
     );
-    if (!booking) return err("Not found", 404);
-    // Owner scoping — pretend it doesn't exist if it's outside their villas.
-    if (user.villaIds && user.villaIds.length && !user.villaIds.includes(booking.villa_id)) {
-      return err("Not found", 404);
-    }
+    // Outside a scoped user's villas → pretend it doesn't exist.
+    if (!booking || !canAccessVilla(user, booking.villa_id)) return err("Not found", 404);
     const payments = await q(
       `SELECT id, kind, amount, b2b_amount AS b2bAmount, method, reference, note, paid_on AS paidOn, created_at AS createdAt
          FROM payments WHERE booking_id = :id ORDER BY paid_on, id`,
@@ -42,6 +40,8 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   // Cancellation path needs the cancel permission
   if (b.status === "cancelled") {
     return guard("bookings.cancel", async (user) => {
+      const blocked = await bookingOutOfScope(user, id);
+      if (blocked) return blocked;
       await exec(
         `UPDATE bookings SET status = 'cancelled', cancel_reason = :reason WHERE id = :id`,
         { id, reason: b.cancelReason ?? null }
@@ -59,6 +59,9 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
   }
 
   return guard("bookings.manage", async (user) => {
+    const blocked = await bookingOutOfScope(user, id);
+    if (blocked) return blocked;
+    if ("villaId" in b && !canAccessVilla(user, b.villaId)) return villaForbidden();
     const fields: string[] = [];
     const p: any = { id };
     const map: Record<string, string> = {
@@ -114,8 +117,8 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
 export async function DELETE(_req: NextRequest, { params }: Ctx) {
   const { id } = await params;
   return guard("bookings.manage", async (user) => {
-    const row = await q1<any>(`SELECT reference FROM bookings WHERE id = :id`, { id });
-    if (!row) return err("Not found", 404);
+    const row = await q1<any>(`SELECT reference, villa_id FROM bookings WHERE id = :id`, { id });
+    if (!row || !canAccessVilla(user, row.villa_id)) return err("Not found", 404);
     await exec(`DELETE FROM expenses WHERE booking_id = :id`, { id });
     await exec(`DELETE FROM bookings WHERE id = :id`, { id });
     await audit(user.id, "delete", "booking", Number(id), row.reference);

@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { q, q1 } from "@/lib/db";
 import { guard, json } from "@/lib/api";
+import { villaClause, andVilla } from "@/lib/scope";
 
 export const runtime = "nodejs";
 
@@ -10,28 +11,17 @@ export async function GET(req: NextRequest) {
     const sp = req.nextUrl.searchParams;
     const from = sp.get("from") || "2000-01-01";
     const to = sp.get("to") || "2999-12-31";
-    const requestedVilla = sp.get("villa") ? Number(sp.get("villa")) : null;
-    // Owner scoping: villaIds is a hard boundary. A requested villa inside the
-    // boundary narrows to that one; otherwise the owner sees all their villas.
-    const scopedVillas: number[] = user.villaIds && user.villaIds.length
-      ? (requestedVilla && user.villaIds.includes(requestedVilla)
-          ? [requestedVilla]
-          : user.villaIds)
-      : (requestedVilla ? [requestedVilla] : []);
-    const villaParams: Record<string, number> = {};
-    scopedVillas.forEach((id, i) => { villaParams[`vs${i}`] = id; });
-    const villaIn = scopedVillas.length
-      ? "IN (" + scopedVillas.map((_, i) => `:vs${i}`).join(",") + ")"
-      : "";
-    const perVillaIn = user.villaIds && user.villaIds.length
-      ? "WHERE v.id IN (" + user.villaIds.map((_, i) => `:pvs${i}`).join(",") + ")"
-      : "";
-    const perVillaParams: Record<string, number> = {};
-    if (user.villaIds) user.villaIds.forEach((id, i) => { perVillaParams[`pvs${i}`] = id; });
+    // Villa scoping (see src/lib/scope.ts). Totals honour the ?villa= filter;
+    // the per-villa table always lists every villa the user may see.
+    const scopeB = villaClause(user, "b.villa_id", sp.get("villa"));
+    const scopeE = villaClause(user, "e.villa_id", sp.get("villa"));
+    const scopeV = villaClause(user, "v.id", null, "pv");
+    const perVillaIn = scopeV.sql ? `WHERE ${scopeV.sql}` : "";
+    const perVillaParams = scopeV.params;
 
-    const villaPay = villaIn ? `AND b.villa_id ${villaIn}` : "";
-    const villaExp = villaIn ? `AND e.villa_id ${villaIn}` : "";
-    const p: any = { from, to, ...villaParams };
+    const villaPay = andVilla(scopeB);
+    const villaExp = andVilla(scopeE);
+    const p: any = { from, to, ...scopeB.params };
 
     // Revenue from payments (collected money), net of refunds, plus the B2B
     // commission slice that is passed through to partners. B2B is only owed

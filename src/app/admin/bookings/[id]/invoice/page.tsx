@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import Image from "next/image";
 import { getSessionUser } from "@/lib/auth";
+import { canAccessVilla } from "@/lib/scope";
 import PrintActions from "./PrintActions";
 import { BIZ, fmtMoney, fmtDate, loadInvoice, loadInvoiceSettings, todayLocal } from "./_lib";
 
@@ -20,7 +21,7 @@ export default async function InvoicePage({ params }: { params: Promise<{ id: st
   }
 
   const data = await loadInvoice(id);
-  if (!data) notFound();
+  if (!data || !canAccessVilla(user, data.booking.villa_id)) notFound();
   const { booking, payments, checkIn, checkOut, nights, total, ratePerNight, paid, balance } = data;
 
   const settings = await loadInvoiceSettings();

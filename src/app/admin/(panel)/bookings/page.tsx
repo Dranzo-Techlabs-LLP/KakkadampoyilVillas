@@ -3,11 +3,12 @@
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import { Card, Btn, Badge, Modal, Field, inputCls, fmtMoney, fmtDate, nights, api } from "@/components/admin/ui";
-import { useCan } from "@/components/admin/AdminShell";
+import { useCan, useAdmin } from "@/components/admin/AdminShell";
 import { IdProofPicker, uploadDocument } from "@/components/admin/IdProofs";
 import { Plus, Search, Filter } from "lucide-react";
 
 export default function BookingsPage() {
+  const me = useAdmin();
   const canManage = useCan("bookings.manage");
   const [villas, setVillas] = useState<any[]>([]);
   const [rows, setRows] = useState<any[]>([]);
@@ -56,7 +57,7 @@ export default function BookingsPage() {
             </div>
           </div>
           <select value={fVilla} onChange={(e) => setFVilla(e.target.value)} className={inputCls + " w-full sm:max-w-[180px]"}>
-            <option value="">All villas</option>
+            <option value="">{me?.scoped ? "All my villas" : "All villas"}</option>
             {villas.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
           </select>
           <select value={fStatus} onChange={(e) => setFStatus(e.target.value)} className={inputCls + " w-full sm:max-w-[160px]"}>

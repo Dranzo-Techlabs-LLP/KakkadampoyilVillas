@@ -18,6 +18,8 @@ const icons: Record<string, any> = {
 export interface ShellUser {
   id: number; name: string; email: string; roleName: string; permissions: string[];
   villaIds: number[];
+  /** Villa-limited account (Owner) — see src/lib/scope.ts. */
+  scoped: boolean;
 }
 
 const UserCtx = createContext<ShellUser | null>(null);

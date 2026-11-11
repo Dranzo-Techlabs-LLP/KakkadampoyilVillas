@@ -3,31 +3,22 @@ import { q, exec } from "@/lib/db";
 import { guard, json, err } from "@/lib/api";
 import { audit } from "@/lib/audit";
 import { getSessionUser } from "@/lib/auth";
+import { villaClause, canAccessVilla } from "@/lib/scope";
 
 export const runtime = "nodejs";
 
 // GET is open to any authenticated user — villa metadata (name, colour) is
-// needed by report dropdowns and print titles. Owners see only the villas
-// they are scoped to.
+// needed by report dropdowns and print titles. Scoped users see only their
+// villas (none at all if none are assigned).
 export async function GET() {
   const user = await getSessionUser();
   if (!user) return err("Unauthorized", 401);
-  if (user.villaIds && user.villaIds.length) {
-    const placeholders = user.villaIds.map((_, i) => `:vs${i}`).join(",");
-    const params: Record<string, number> = {};
-    user.villaIds.forEach((id, i) => { params[`vs${i}`] = id; });
-    const villas = await q(
-      `SELECT id, slug, name, capacity, bedrooms, base_rate AS baseRate,
-              color, is_active AS isActive
-         FROM villas WHERE id IN (${placeholders}) ORDER BY id`,
-      params
-    );
-    return json({ villas });
-  }
+  const scope = villaClause(user, "id");
   const villas = await q(
     `SELECT id, slug, name, capacity, bedrooms, base_rate AS baseRate,
             color, is_active AS isActive
-       FROM villas ORDER BY id`
+       FROM villas ${scope.sql ? `WHERE ${scope.sql}` : ""} ORDER BY id`,
+    scope.params
   );
   return json({ villas });
 }
@@ -36,6 +27,7 @@ export async function PATCH(req: NextRequest) {
   return guard("villas.manage", async (user) => {
     const b = await req.json().catch(() => null);
     if (!b?.id) return err("id required");
+    if (!canAccessVilla(user, b.id)) return err("Not found", 404);
     await exec(
       `UPDATE villas SET name = :name, capacity = :capacity, bedrooms = :bedrooms,
               base_rate = :baseRate, color = :color, is_active = :isActive

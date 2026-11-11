@@ -18,6 +18,7 @@ import {
   HeightRule,
 } from "docx";
 import { guard, err } from "@/lib/api";
+import { canAccessVilla } from "@/lib/scope";
 import {
   BIZ,
   fmtDate,
@@ -437,9 +438,9 @@ async function buildDocument(data: InvoiceData, terms: string) {
 
 export async function GET(_req: NextRequest, { params }: Ctx) {
   const { id } = await params;
-  return guard("bookings.view", async () => {
+  return guard("bookings.view", async (user) => {
     const data = await loadInvoice(id);
-    if (!data) return err("Not found", 404);
+    if (!data || !canAccessVilla(user, data.booking.villa_id)) return err("Not found", 404);
 
     const settings = await loadInvoiceSettings();
     const doc = await buildDocument(data, settings.terms);

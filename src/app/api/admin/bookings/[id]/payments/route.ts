@@ -2,14 +2,17 @@ import { NextRequest } from "next/server";
 import { q, q1, exec } from "@/lib/db";
 import { guard, json, err } from "@/lib/api";
 import { audit } from "@/lib/audit";
+import { bookingOutOfScope } from "@/lib/scope";
 
 export const runtime = "nodejs";
 
 type Ctx = { params: Promise<{ id: string }> };
 
 export async function GET(_req: NextRequest, { params }: Ctx) {
-  return guard("payments.view", async () => {
+  return guard("payments.view", async (user) => {
     const { id } = await params;
+    const blocked = await bookingOutOfScope(user, id);
+    if (blocked) return blocked;
     const payments = await q(
       `SELECT id, kind, amount, b2b_amount AS b2bAmount, method, reference, note, paid_on AS paidOn
          FROM payments WHERE booking_id = :id ORDER BY paid_on, id`,
@@ -24,6 +27,8 @@ export async function GET(_req: NextRequest, { params }: Ctx) {
 export async function POST(req: NextRequest, { params }: Ctx) {
   return guard("payments.manage", async (user) => {
     const { id } = await params;
+    const blocked = await bookingOutOfScope(user, id);
+    if (blocked) return blocked;
     const b = await req.json().catch(() => null);
     if (!b) return err("Invalid body");
     const kind = b.kind === "refund" ? "refund" : "payment";

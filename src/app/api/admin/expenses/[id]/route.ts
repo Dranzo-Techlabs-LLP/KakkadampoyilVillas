@@ -2,16 +2,36 @@ import { NextRequest } from "next/server";
 import { q1, exec } from "@/lib/db";
 import { guard, json, err } from "@/lib/api";
 import { audit } from "@/lib/audit";
+import { canAccessVilla, villaForbidden } from "@/lib/scope";
 
 export const runtime = "nodejs";
 
 type Ctx = { params: Promise<{ id: string }> };
+
+/** The expense, or null if missing or outside a scoped user's villas. */
+async function expenseInScope(user: Parameters<typeof canAccessVilla>[0], id: string) {
+  const row = await q1<{ villaId: number | null }>(
+    `SELECT villa_id AS villaId FROM expenses WHERE id = :id`,
+    { id }
+  );
+  if (!row || !canAccessVilla(user, row.villaId)) return null;
+  return row;
+}
 
 export async function PATCH(req: NextRequest, { params }: Ctx) {
   return guard("expenses.manage", async (user) => {
     const { id } = await params;
     const b = await req.json().catch(() => null);
     if (!b) return err("Invalid body");
+    if (!(await expenseInScope(user, id))) return err("Not found", 404);
+    // Can't move an expense into a villa (or onto a booking) outside scope.
+    if (user.scoped) {
+      if ("villaId" in b && !canAccessVilla(user, b.villaId)) return villaForbidden();
+      if (b.bookingId) {
+        const bk = await q1<any>(`SELECT villa_id AS villaId FROM bookings WHERE id = :id`, { id: b.bookingId });
+        if (!bk || !canAccessVilla(user, bk.villaId)) return villaForbidden();
+      }
+    }
 
     const map: Record<string, string> = {
       villaId: "villa_id",
@@ -49,6 +69,7 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
 export async function DELETE(_req: NextRequest, { params }: Ctx) {
   return guard("expenses.manage", async (user) => {
     const { id } = await params;
+    if (!(await expenseInScope(user, id))) return err("Not found", 404);
     await exec(`DELETE FROM expenses WHERE id = :id`, { id });
     await audit(user.id, "delete", "expense", Number(id));
     return json({ ok: true });

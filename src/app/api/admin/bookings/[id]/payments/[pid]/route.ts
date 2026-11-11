@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { q1, exec } from "@/lib/db";
 import { guard, json, err } from "@/lib/api";
 import { audit } from "@/lib/audit";
+import { bookingOutOfScope } from "@/lib/scope";
 
 export const runtime = "nodejs";
 
@@ -27,6 +28,8 @@ async function deleteLinkedB2BExpense(bookingId: number, amount: number, spentOn
 export async function PATCH(req: NextRequest, { params }: Ctx) {
   return guard("payments.manage", async (user) => {
     const { id, pid } = await params;
+    const blocked = await bookingOutOfScope(user, id);
+    if (blocked) return blocked;
     const body = await req.json().catch(() => null);
     if (!body) return err("Invalid body");
 
@@ -94,6 +97,8 @@ export async function PATCH(req: NextRequest, { params }: Ctx) {
 export async function DELETE(_req: NextRequest, { params }: Ctx) {
   return guard("payments.manage", async (user) => {
     const { id, pid } = await params;
+    const blocked = await bookingOutOfScope(user, id);
+    if (blocked) return blocked;
 
     const existing = await q1<any>(
       `SELECT id, b2b_amount AS b2bAmount, paid_on AS paidOn

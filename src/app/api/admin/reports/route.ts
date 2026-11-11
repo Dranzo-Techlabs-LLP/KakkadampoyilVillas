@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { q } from "@/lib/db";
 import { guard, err, toCsv } from "@/lib/api";
+import { villaClause, andVilla } from "@/lib/scope";
 
 export const runtime = "nodejs";
 
@@ -11,22 +12,11 @@ export async function GET(req: NextRequest) {
     const type = sp.get("type") || "bookings";
     const from = sp.get("from") || "2000-01-01";
     const to = sp.get("to") || "2999-12-31";
-    const requestedVilla = sp.get("villa") ? Number(sp.get("villa")) : null;
-    // Owner scoping: user.villaIds is the hard boundary. If the request asks
-    // for one specific villa AND it's in the owner's list, narrow to that one;
-    // otherwise show all of the owner's villas. For staff/admin (villaIds=[])
-    // the requested villa (if any) is honoured verbatim.
-    const scopedVillas: number[] = user.villaIds && user.villaIds.length
-      ? (requestedVilla && user.villaIds.includes(requestedVilla)
-          ? [requestedVilla]
-          : user.villaIds)
-      : (requestedVilla ? [requestedVilla] : []);
-    // Build a reusable "IN (:vs0,:vs1,…)" fragment (empty string = no filter).
-    const villaParams: Record<string, number> = {};
-    scopedVillas.forEach((id, i) => { villaParams[`vs${i}`] = id; });
-    const villaIn = scopedVillas.length
-      ? "IN (" + scopedVillas.map((_, i) => `:vs${i}`).join(",") + ")"
-      : "";
+    // Villa scoping (see src/lib/scope.ts). Both clauses use the same villa
+    // ids under the same param names, so one params object serves both.
+    const scopeB = villaClause(user, "b.villa_id", sp.get("villa"));
+    const scopeE = villaClause(user, "e.villa_id", sp.get("villa"));
+    const villaParams = scopeB.params;
     const format = sp.get("format") || "json";
     // basis=stay → group by the booking's stay month (check_in).
     // basis=cash → group by the actual transaction date (paid_on / spent_on),
@@ -48,7 +38,7 @@ export async function GET(req: NextRequest) {
                             FROM payments WHERE booking_id=b.id),0) AS Paid,
                 b.source AS Source
            FROM bookings b JOIN villas v ON v.id = b.villa_id
-          WHERE b.check_in BETWEEN :from AND :to ${villaIn ? `AND b.villa_id ${villaIn}` : ""}
+          WHERE b.check_in BETWEEN :from AND :to ${andVilla(scopeB)}
           ORDER BY b.check_in DESC`,
         { from, to, ...villaParams }
       );
@@ -60,7 +50,7 @@ export async function GET(req: NextRequest) {
                 b.reference AS Booking, v.name AS Villa, b.source AS Source,
                 pm.kind AS Kind, pm.amount AS Amount, pm.method AS Method, pm.reference AS Ref
            FROM payments pm JOIN bookings b ON b.id = pm.booking_id JOIN villas v ON v.id = b.villa_id
-          WHERE ${dateFilter} BETWEEN :from AND :to ${villaIn ? `AND b.villa_id ${villaIn}` : ""}
+          WHERE ${dateFilter} BETWEEN :from AND :to ${andVilla(scopeB)}
           ORDER BY ${dateFilter} DESC, pm.paid_on DESC`,
         { from, to, ...villaParams }
       );
@@ -81,7 +71,7 @@ export async function GET(req: NextRequest) {
            LEFT JOIN bookings b ON b.id = e.booking_id
           WHERE ${dateFilter} BETWEEN :from AND :to
                 AND NOT (e.category = 'B2B Commission' AND b.status = 'cancelled')
-                ${villaIn ? `AND e.villa_id ${villaIn}` : ""}
+                ${andVilla(scopeE)}
           ORDER BY ${dateFilter} DESC, e.spent_on DESC`,
         { from, to, ...villaParams }
       );
@@ -90,8 +80,8 @@ export async function GET(req: NextRequest) {
       // Report period is based on the stay date (booking.check_in) for anything
       // linked to a booking, and the transaction date for standalone entries.
       // This means an August advance for a September stay appears in September.
-      const villaClauseP = villaIn ? `AND b.villa_id ${villaIn}` : "";
-      const villaClauseE = villaIn ? `AND e.villa_id ${villaIn}` : "";
+      const villaClauseP = andVilla(scopeB);
+      const villaClauseE = andVilla(scopeE);
       // Date filter column per basis.
       const payFilter = basis === "cash" ? "pm.paid_on" : "b.check_in";
       const expFilter = basis === "cash" ? "e.spent_on" : "COALESCE(bx.check_in, e.spent_on)";

@@ -56,7 +56,7 @@ function computeTotals(type: string, rows: any[]) {
 export default function ReportsPage() {
   const me = useAdmin();
   const scopedVillaIds = me?.villaIds ?? [];
-  const isScoped = scopedVillaIds.length > 0;
+  const isScoped = !!me?.scoped;
   const [from, setFrom] = useState(monthStart());
   const [to, setTo] = useState(today());
   const [villa, setVilla] = useState("");   // "" = all (owner's default = all their villas)

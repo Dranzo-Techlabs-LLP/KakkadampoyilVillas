@@ -2,11 +2,13 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { Card, Stat, Btn, fmtMoney, api } from "@/components/admin/ui";
+import { useAdmin } from "@/components/admin/AdminShell";
 
 function monthStart() { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-01`; }
 function today() { return new Date().toISOString().slice(0,10); }
 
 export default function AccountingPage() {
+  const me = useAdmin();
   const [from, setFrom] = useState(monthStart());
   const [to, setTo] = useState(today());
   const [villa, setVilla] = useState("");
@@ -39,7 +41,7 @@ export default function AccountingPage() {
             <input type="date" value={to} onChange={(e) => setTo(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm" /></label>
           <label className="text-sm"><span className="mb-1 block text-xs text-slate-500">Villa</span>
             <select value={villa} onChange={(e) => setVilla(e.target.value)} className="rounded-lg border border-slate-300 px-3 py-2 text-sm">
-              <option value="">All villas</option>
+              <option value="">{me?.scoped ? "All my villas" : "All villas"}</option>
               {villas.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
             </select></label>
         </div>

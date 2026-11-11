@@ -11,17 +11,25 @@ function secret() {
   return new TextEncoder().encode(s);
 }
 
+/** Role whose members are always villa-limited, even with no villas assigned. */
+export const OWNER_ROLE = "Owner";
+/** Permissions never available to villa-limited accounts. */
+export const GLOBAL_ADMIN_PERMS = ["users.view", "users.manage", "invoices.manage"];
+
 export interface SessionUser {
   id: number;
   name: string;
   email: string;
   roleId: number;
   roleName: string;
-  /**
-   * Villas this user is scoped to (Owner role). Empty for staff/admin who see
-   * all villas. When non-empty, reports/accounting hard-filter to these ids.
-   */
+  /** Villas this user is limited to. Only meaningful when `scoped` is true. */
   villaIds: number[];
+  /**
+   * True for villa-limited accounts (Owner role, or anyone with villas
+   * assigned). Every query is then restricted to `villaIds` — an empty list
+   * means they see nothing, never everything. See src/lib/scope.ts.
+   */
+  scoped: boolean;
   permissions: string[];
 }
 
@@ -95,14 +103,24 @@ export async function getSessionUser(): Promise<SessionUser | null> {
     ),
   ]);
 
+  const villaIds = villas.map((v) => Number(v.villaId));
+  const scoped = row.roleName === OWNER_ROLE || villaIds.length > 0;
+  let permissions = perms.map((p) => p.key);
+  // Users, roles and the invoice series are global settings: a villa-limited
+  // account could use them to widen its own access, so they are withheld even
+  // if granted on the role. Stripping them here keeps the API guard, the
+  // sidebar and useCan() in agreement.
+  if (scoped) permissions = permissions.filter((k) => !GLOBAL_ADMIN_PERMS.includes(k));
+
   return {
     id: row.id,
     name: row.name,
     email: row.email,
     roleId: row.roleId,
     roleName: row.roleName,
-    villaIds: villas.map((v) => Number(v.villaId)),
-    permissions: perms.map((p) => p.key),
+    villaIds,
+    scoped,
+    permissions,
   };
 }
 

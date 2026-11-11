@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Card, Btn, api, fmtMoney } from "@/components/admin/ui";
+import { useAdmin } from "@/components/admin/AdminShell";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 
 // Local-timezone YYYY-MM-DD. toISOString() converts to UTC and shifts dates
@@ -23,6 +24,7 @@ const DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
 
 export default function CalendarPage() {
   const router = useRouter();
+  const me = useAdmin();
   const now = new Date();
   const [y, setY] = useState(now.getFullYear());
   const [m, setM] = useState(now.getMonth());
@@ -64,7 +66,7 @@ export default function CalendarPage() {
         <div className="flex items-center gap-2">
           <select value={villa} onChange={(e) => setVilla(e.target.value)}
             className="rounded-lg border border-slate-300 px-3 py-2 text-sm">
-            <option value="">All villas</option>
+            <option value="">{me?.scoped ? "All my villas" : "All villas"}</option>
             {villas.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}
           </select>
         </div>
