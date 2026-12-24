@@ -12,7 +12,6 @@ export interface Villa {
 }
 
 const SHARED_AMENITIES = [
-  'Campfire',
   "Children's Play Area",
   'Swimming Pool',
   'Carrom',
@@ -125,7 +124,7 @@ export const villas: Villa[] = [
     name: 'Lux Villa',
     tagline: 'A-Type Architectural Retreat',
     description:
-      "An iconic A-frame villa built for groups of nine. Three bedrooms, a private compound, and every essential — pool, campfire, BBQ — set against the misty hills of Kakkadampoyil.",
+      "An iconic A-frame villa built for groups of nine. Three bedrooms, a private compound, and every essential — pool and BBQ — set against the misty hills of Kakkadampoyil.",
     capacity: { adults: 6, children: 3 },
     bedrooms: 3,
     pricePerNight: 'Enquire for Price',
@@ -145,7 +144,7 @@ export const villas: Villa[] = [
     name: 'Fortune Villa',
     tagline: 'Scenic Hilltop Escape',
     description:
-      "A scenic three bedroom hilltop villa for nine guests — one AC and two non-AC rooms, all with attached bathrooms. Comes with a private pool, campfire setup, and a 360° terrace view.",
+      "A scenic three bedroom hilltop villa for nine guests — one AC and two non-AC rooms, all with attached bathrooms. Comes with a private pool and a 360° terrace view.",
     capacity: { adults: 6, children: 3 },
     bedrooms: 3,
     pricePerNight: 'Enquire for Price',
